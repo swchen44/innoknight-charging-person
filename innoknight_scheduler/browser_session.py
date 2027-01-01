@@ -589,6 +589,7 @@ def main() -> int:
     # 來自 workflow 的 Secrets/Variables 注入。
     load_dotenv(override=True)
     parser = argparse.ArgumentParser(description="Cron-safe InnoKnight browser-session charging scheduler")
+    parser.add_argument("--weekly", action="store_true", help="Check and fill Saturday through Friday reservations.")
     parser.add_argument("--execute", action="store_true", help="Perform remote mutations. Default is dry-run.")
     parser.add_argument(
         "--list-devices",
@@ -601,7 +602,7 @@ def main() -> int:
         help="Output path used with --list-devices.",
     )
     parser.add_argument("--device-name", default=os.getenv("INNOKNIGHT_DEVICE_NAME"))
-    parser.add_argument("--start-time", default=os.getenv("INNOKNIGHT_START_TIME", "00:20"))
+    parser.add_argument("--start-time", default=os.getenv("INNOKNIGHT_START_TIME", "00:15"))
     parser.add_argument("--end-time", default=os.getenv("INNOKNIGHT_END_TIME", "06:00"))
     parser.add_argument(
         "--target-offset-days",
@@ -650,12 +651,17 @@ def main() -> int:
     )
     today = datetime.now(ZoneInfo("Asia/Taipei")).date()
     target_date = today + timedelta(days=args.target_offset_days)
-    result = run_daily_workflow(client, config, today=today, execute=args.execute, target_date=target_date)
+    if args.weekly:
+        from .weekly import run_weekly_workflow
+
+        result = run_weekly_workflow(client, config, today=today, execute=args.execute)
+    else:
+        result = run_daily_workflow(client, config, today=today, execute=args.execute, target_date=target_date)
     for line in result.log_lines:
         print(line)
     if not args.execute:
         print("Dry-run only; no schedule was changed. Add --execute to mutate remote state.")
-    if result.skipped_reason == "schedule_set_failed":
+    if result.skipped_reason in {"schedule_set_failed", "schedule_remove_failed", "schedule_conflict"}:
         return 1
     if result.skipped_reason in CONFIG_ERROR_REASONS:
         print(f"Configuration error ({result.skipped_reason}); failing the job so the alert email fires.")
