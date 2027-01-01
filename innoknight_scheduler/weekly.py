@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from .automation import (
     AutomationConfig,
@@ -14,9 +15,9 @@ from .client import InnoKnightClient
 from .scheduler import _normalize_time, _parse_schedule_date, build_schedule_payload
 
 
-def friday_anchor(today: date) -> date:
-    """Use the most recent Friday, including when GitHub delays a run past midnight."""
-    return today - timedelta(days=(today.weekday() - 4) % 7)
+def thursday_anchor(today: date) -> date:
+    """Use the latest Thursday, including when a scheduled run is delayed."""
+    return today - timedelta(days=(today.weekday() - 3) % 7)
 
 
 def _belongs_to(schedule: dict[str, Any], device: dict[str, Any], name: str) -> bool:
@@ -54,8 +55,10 @@ def _overlaps(schedule: dict[str, Any], day: date, config: AutomationConfig) -> 
 
 
 def run_weekly_workflow(
-    client: InnoKnightClient, config: AutomationConfig, *, today: date, execute: bool
+    client: InnoKnightClient, config: AutomationConfig, *, today: date, execute: bool,
+    now: datetime | None = None,
 ) -> AutomationResult:
+    now = now or datetime.now(ZoneInfo("Asia/Taipei"))
     result = AutomationResult()
     schedules = client.list_schedules()
     devices = client.list_devices(config.device_name, stop_name=config.device_name)
@@ -85,14 +88,18 @@ def run_weekly_workflow(
 
     if execute:
         schedules = client.list_schedules()
-    anchor = friday_anchor(today)
-    for offset in range(1, 8):
+    anchor = thursday_anchor(today)
+    for offset in range(2, 9):
         day = anchor + timedelta(days=offset)
         if day < today:
             continue
         relevant = [s for s in schedules if _belongs_to(s, device, config.device_name)]
         if any(_matches(s, day, config) for s in relevant):
             result.log_lines.append(f"{day} 已確認存在預約。")
+            continue
+        if day == today and now.time().replace(tzinfo=None) >= time.fromisoformat(config.start_time):
+            result.skipped_reason = "schedule_window_started"
+            result.log_lines.append(f"{day} 充電時間已開始，無法補建。")
             continue
         if any(_overlaps(s, day, config) for s in relevant):
             result.skipped_reason = "schedule_conflict"
