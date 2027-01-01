@@ -661,7 +661,9 @@ def main() -> int:
         print(line)
     if not args.execute:
         print("Dry-run only; no schedule was changed. Add --execute to mutate remote state.")
-    if result.skipped_reason in {"schedule_set_failed", "schedule_remove_failed", "schedule_conflict"}:
+    if result.skipped_reason in {
+        "schedule_set_failed", "schedule_remove_failed", "schedule_conflict", "schedule_window_started"
+    }:
         return 1
     if result.skipped_reason in CONFIG_ERROR_REASONS:
         print(f"Configuration error ({result.skipped_reason}); failing the job so the alert email fires.")
