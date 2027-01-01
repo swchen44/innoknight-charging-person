@@ -1,0 +1,37 @@
+name: monitor-reservations
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor-reservations
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+      - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
+        id: chrome
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Install package
+        run: |
+          uv venv --python 3.12
+          uv pip install -e .
+      - name: Check reservation status
+        env:
+          PYTHONUNBUFFERED: "1"
+          INNOKNIGHT_USERNAME: ${{ secrets.INNOKNIGHT_USERNAME }}
+          INNOKNIGHT_PASSWORD: ${{ secrets.INNOKNIGHT_PASSWORD }}
+          INNOKNIGHT_DEVICE_NAME: ${{ vars.INNOKNIGHT_DEVICE_NAME }}
+          INNOKNIGHT_CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: uv run python -m innoknight_scheduler.monitor
