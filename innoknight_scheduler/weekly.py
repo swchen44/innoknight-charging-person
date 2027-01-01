@@ -3,7 +3,13 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from .automation import AutomationConfig, AutomationResult, _find_device, _find_device_from_schedules, _has_schedule_target
+from .automation import (
+    AutomationConfig,
+    AutomationResult,
+    _find_device,
+    _find_device_from_schedules,
+    _has_schedule_target,
+)
 from .client import InnoKnightClient
 from .scheduler import _normalize_time, _parse_schedule_date, build_schedule_payload
 
@@ -17,8 +23,10 @@ def _belongs_to(schedule: dict[str, Any], device: dict[str, Any], name: str) -> 
     nested = schedule.get("Device")
     if isinstance(nested, dict) and nested.get("name"):
         return bool(nested["name"] == name)
-    device_id = device.get("device_id") or device.get("schedule_device_id") or device.get("id") or device.get("device_uid")
-    return device_id is not None and schedule.get("device_id") is not None and str(schedule["device_id"]) == str(device_id)
+    device_id = (device.get("device_id") or device.get("schedule_device_id")
+                 or device.get("id") or device.get("device_uid"))
+    return (device_id is not None and schedule.get("device_id") is not None
+            and str(schedule["device_id"]) == str(device_id))
 
 
 def _matches(schedule: dict[str, Any], day: date, config: AutomationConfig) -> bool:
@@ -54,7 +62,7 @@ def run_weekly_workflow(
     device = _find_device(devices, config.device_name) or _find_device_from_schedules(schedules, config.device_name)
     if device is None:
         device = _find_device(client.list_devices(stop_name=config.device_name), config.device_name)
-    if device is None or not _has_schedule_target(device):
+    if device is None or not (_has_schedule_target(device) or device.get("id")):
         result.skipped_reason = "device_not_found"
         result.log_lines.append("找不到目標充電樁或設備識別資料。")
         return result
